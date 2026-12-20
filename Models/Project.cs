@@ -16,6 +16,7 @@ namespace Panzerfaust.Models
         public DateTime UpdateDate { get; set; }
         public string? PreferredEngineVersion { get; set; }
         public string? PreferredGpuId { get; set; }
+        public bool HasCompletedGpuSetup { get; set; }
 
 
         public string GetHash()

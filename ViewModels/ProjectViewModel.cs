@@ -231,9 +231,9 @@ namespace Panzerfaust.ViewModels
                 }
 
                 var saved = _project.PreferredGpuId;
-                if (launch && saved == null)
+                var firstAutoLaunch = launch && saved == null && !_project.HasCompletedGpuSetup && _gpuPickerInteraction != null;
+                if (launch && saved == null && !firstAutoLaunch)
                 {
-                    // Auto also works on editor versions that predate GPU detection.
                     await _engineService.StartWithGpuAsync(_project.Fullpath, enginePath, null);
                     return;
                 }
@@ -245,12 +245,27 @@ namespace Panzerfaust.ViewModels
                     report = await _engineService.ProbeGpusAsync(enginePath);
                     status = !report.Adapters.Any(adapter => adapter.Recommended)
                         ? "The editor did not detect a compatible GPU."
-                        : launch ? "The saved adapter is no longer available. Choose Auto or another adapter."
+                        : launch && saved != null ? "The saved adapter is no longer available. Choose Auto or another adapter."
                         : "Choose which GPU this project should use on this computer.";
                 }
                 catch (Exception ex)
                 {
                     status = ex.Message;
+                }
+
+                if (firstAutoLaunch && (report == null || report.Adapters.Count(adapter => adapter.Selectable && !adapter.IsSoftware) < 2))
+                {
+                    // Single-GPU systems and older editors open normally, without a prompt.
+                    await _engineService.StartWithGpuAsync(_project.Fullpath, enginePath, null);
+                    try
+                    {
+                        await SaveGpuPreferenceAsync(null);
+                    }
+                    catch (Exception ex)
+                    {
+                        MessageBus.Current.SendMessage<(string, string)>((Message.ToastErrorAction, $"Editor opened, but graphics setup could not be saved: {ex.Message}"));
+                    }
+                    return;
                 }
 
                 if (launch && report?.Adapters.Any(adapter => adapter.Selectable && adapter.Id == saved) == true)
@@ -267,16 +282,7 @@ namespace Panzerfaust.ViewModels
                 {
                     return;
                 }
-                _project.PreferredGpuId = choice.Id;
-                try
-                {
-                    await _projectService.SaveAsync(_project);
-                }
-                catch
-                {
-                    _project.PreferredGpuId = saved;
-                    throw;
-                }
+                await SaveGpuPreferenceAsync(choice.Id);
                 if (launch)
                 {
                     await _engineService.StartWithGpuAsync(_project.Fullpath, enginePath, choice.Id);
@@ -289,6 +295,24 @@ namespace Panzerfaust.ViewModels
             finally
             {
                 _isChoosingLaunchOptions = false;
+            }
+        }
+
+        private async Task SaveGpuPreferenceAsync(string? gpuId)
+        {
+            var previousId = _project.PreferredGpuId;
+            var previousSetup = _project.HasCompletedGpuSetup;
+            _project.PreferredGpuId = gpuId;
+            _project.HasCompletedGpuSetup = true;
+            try
+            {
+                await _projectService.SaveAsync(_project);
+            }
+            catch
+            {
+                _project.PreferredGpuId = previousId;
+                _project.HasCompletedGpuSetup = previousSetup;
+                throw;
             }
         }
 

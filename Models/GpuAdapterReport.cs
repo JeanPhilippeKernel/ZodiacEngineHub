@@ -11,5 +11,6 @@ namespace Panzerfaust.Models
         [property: JsonPropertyName("name")] string Name,
         [property: JsonPropertyName("recommended")] bool Recommended,
         [property: JsonPropertyName("selectable")] bool Selectable,
-        [property: JsonPropertyName("reason")] string Reason);
+        [property: JsonPropertyName("reason")] string Reason,
+        [property: JsonPropertyName("isSoftware")] bool IsSoftware = false);
 }
