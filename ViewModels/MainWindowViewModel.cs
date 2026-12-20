@@ -406,6 +406,7 @@ namespace Panzerfaust.ViewModels
         public Interaction<string, bool> ConfirmOverwriteInteraction { get; } = new();
         public Interaction<string, bool> ConfirmDeleteAssetInteraction { get; } = new();
         public Interaction<EnginePickerViewModel, InstalledEngineViewModel?> EnginePickerInteraction { get; } = new();
+        public Interaction<GpuPickerViewModel, GpuChoice?> GpuPickerInteraction { get; } = new();
         public Interaction<string, bool> ConfirmUninstallEngineInteraction { get; } = new();
 
         public MainWindowViewModel(IProjectService projectService, IEngineService engineService, IStorageProviderService storageService, IGitHubReleaseService releaseService, IPolyHavenService polyHavenService, Func<ProjectWindowViewModel> projectWindowVmFactory)
@@ -555,7 +556,7 @@ namespace Panzerfaust.ViewModels
             if (result != null)
             {
                 result.SetRemovalInteraction(DeleteProjectInteraction);
-                result.SetEnginePickerInteraction(EnginePickerInteraction, InstalledEngines);
+                result.SetEnginePickerInteraction(EnginePickerInteraction, InstalledEngines, GpuPickerInteraction);
                 _projects.Add(result);
             }
         }
@@ -1241,7 +1242,7 @@ namespace Panzerfaust.ViewModels
             _projects.Edit(innerList =>
             {
                 innerList.AddRange(
-                    loadedProjects.Select(p => new ProjectViewModel(p, _projectService, _engineService, DeleteProjectInteraction, EnginePickerInteraction, InstalledEngines))
+                    loadedProjects.Select(p => new ProjectViewModel(p, _projectService, _engineService, DeleteProjectInteraction, EnginePickerInteraction, InstalledEngines, GpuPickerInteraction))
                 );
             });
         }
