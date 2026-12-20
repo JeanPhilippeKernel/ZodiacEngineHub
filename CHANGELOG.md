@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.0](https://github.com/JeanPhilippeKernel/ZodiacEngineHub/compare/v1.7.0...v1.8.0) (2026-12-20)
+
+
+### Features
+
+* **hub:** offer the preferred GPU and per-project overrides ([#84](https://github.com/JeanPhilippeKernel/ZodiacEngineHub/issues/84)) ([601ceeb](https://github.com/JeanPhilippeKernel/ZodiacEngineHub/commit/601ceebbbd586b6fb386f89f83ff87186f3ceaf9))
+* **project:** add Lua gameplay opt-in to Zodiac Engine Hub ([#81](https://github.com/JeanPhilippeKernel/ZodiacEngineHub/issues/81)) ([31bcd00](https://github.com/JeanPhilippeKernel/ZodiacEngineHub/commit/31bcd00a8cb82fca86fa06a8d1f0a760f5d8fa77))
+
 ## [1.7.0](https://github.com/JeanPhilippeKernel/ZodiacEngineHub/compare/v1.6.0...v1.7.0) (2026-10-05)
 
 
