@@ -20,7 +20,9 @@ namespace Panzerfaust.ViewModels
         private readonly IEngineService _engineService;
         private Interaction<string, bool>? _deleteProjectInteraction;
         private Interaction<EnginePickerViewModel, InstalledEngineViewModel?>? _enginePickerInteraction;
+        private Interaction<GpuPickerViewModel, GpuChoice?>? _gpuPickerInteraction;
         private System.Collections.ObjectModel.ObservableCollection<InstalledEngineViewModel>? _installedEngines;
+        private bool _isChoosingLaunchOptions;
 
         private string _name;
         public string Name
@@ -87,6 +89,7 @@ namespace Panzerfaust.ViewModels
         private bool _isSavingLuaGameplay = false;
 
         public ReactiveCommand<Unit, Unit> OpenProjectCommand { get; }
+        public ReactiveCommand<Unit, Unit> ChooseGpuCommand { get; }
         public ReactiveCommand<Unit, Unit> DeleteProjectCommand { get; }
         public ReactiveCommand<Unit, Unit> ShowInfoCommand { get; }
         public ReactiveCommand<Unit, Unit> ClearPreferredEngineCommand { get; }
@@ -99,13 +102,15 @@ namespace Panzerfaust.ViewModels
         public ProjectViewModel(Project p, IProjectService projectService, IEngineService engineService,
             Interaction<string, bool>? deleteInteraction = null,
             Interaction<EnginePickerViewModel, InstalledEngineViewModel?>? enginePickerInteraction = null,
-            System.Collections.ObjectModel.ObservableCollection<InstalledEngineViewModel>? installedEngines = null)
+            System.Collections.ObjectModel.ObservableCollection<InstalledEngineViewModel>? installedEngines = null,
+            Interaction<GpuPickerViewModel, GpuChoice?>? gpuPickerInteraction = null)
         {
             _project = p;
             _projectService = projectService;
             _engineService = engineService;
             _deleteProjectInteraction = deleteInteraction;
             _enginePickerInteraction = enginePickerInteraction;
+            _gpuPickerInteraction = gpuPickerInteraction;
             _installedEngines = installedEngines;
             _preferredEngineVersion = p.PreferredEngineVersion;
             _name = p.Name;
@@ -113,6 +118,7 @@ namespace Panzerfaust.ViewModels
                 this.WhenAnyValue(x => x.LuaGameplayEnabled).Select(enabled => enabled.HasValue));
             OpenProjectCommand = ReactiveCommand.CreateFromTask(OnOpenProjectCommand,
                 ToggleLuaGameplayCommand.IsExecuting.Select(saving => !saving));
+            ChooseGpuCommand = ReactiveCommand.CreateFromTask(() => RunGpuFlowAsync(launch: false));
             OpenProjectCommand.ThrownExceptions.Subscribe(ex =>
                 MessageBus.Current.SendMessage<(string, string)>((Message.ToastErrorAction, $"Failed to open project: {ex.Message}")));
             DeleteProjectCommand = ReactiveCommand.CreateFromTask(OnDeleteProjectCommand);
@@ -178,10 +184,12 @@ namespace Panzerfaust.ViewModels
 
         public void SetEnginePickerInteraction(
             Interaction<EnginePickerViewModel, InstalledEngineViewModel?> interaction,
-            System.Collections.ObjectModel.ObservableCollection<InstalledEngineViewModel> engines)
+            System.Collections.ObjectModel.ObservableCollection<InstalledEngineViewModel> engines,
+            Interaction<GpuPickerViewModel, GpuChoice?> gpuPickerInteraction)
         {
             _enginePickerInteraction = interaction;
             _installedEngines = engines;
+            _gpuPickerInteraction = gpuPickerInteraction;
         }
 
         private async Task OnDeleteProjectCommand()
@@ -196,39 +204,91 @@ namespace Panzerfaust.ViewModels
             }
         }
 
-        private async Task OnOpenProjectCommand()
+        private Task OnOpenProjectCommand() => RunGpuFlowAsync(launch: true);
+
+        private async Task RunGpuFlowAsync(bool launch)
         {
+            if (_isChoosingLaunchOptions || (!launch && _gpuPickerInteraction == null))
+            {
+                return;
+            }
+            _isChoosingLaunchOptions = true;
             try
             {
+                string? enginePath = null;
                 if (_enginePickerInteraction != null && _installedEngines != null)
                 {
-                    // Use the pinned engine directly if one was saved
                     var pinned = _installedEngines.FirstOrDefault(e => e.Version == _preferredEngineVersion);
-                    if (pinned != null)
+                    if (pinned == null)
                     {
-                        await _engineService.StartAsync(_project.Fullpath, pinned.BinaryPath).ConfigureAwait(false);
-                        return;
+                        pinned = await _enginePickerInteraction.Handle(new EnginePickerViewModel(_project.Name, _installedEngines)).ToTask();
+                        if (pinned == null) return;
+                        _project.PreferredEngineVersion = pinned.Version;
+                        PreferredEngineVersion = pinned.Version;
+                        await _projectService.SaveAsync(_project);
                     }
-
-                    var pickerVm = new EnginePickerViewModel(_project.Name, _installedEngines);
-                    var chosen = await _enginePickerInteraction.Handle(pickerVm).ToTask();
-                    if (chosen == null) return;
-
-                    // Persist the choice as the preferred engine for next time
-                    _project.PreferredEngineVersion = chosen.Version;
-                    PreferredEngineVersion = chosen.Version;
-                    await _projectService.SaveAsync(_project).ConfigureAwait(false);
-
-                    await _engineService.StartAsync(_project.Fullpath, chosen.BinaryPath).ConfigureAwait(false);
+                    enginePath = pinned.BinaryPath;
                 }
-                else
+
+                var saved = _project.PreferredGpuId;
+                if (launch && saved == null)
                 {
-                    await _engineService.StartAsync(_project.Fullpath).ConfigureAwait(false);
+                    // Auto also works on editor versions that predate GPU detection.
+                    await _engineService.StartWithGpuAsync(_project.Fullpath, enginePath, null);
+                    return;
+                }
+
+                GpuAdapterReport? report = null;
+                string status;
+                try
+                {
+                    report = await _engineService.ProbeGpusAsync(enginePath);
+                    status = !report.Adapters.Any(adapter => adapter.Recommended)
+                        ? "The editor did not detect a compatible GPU."
+                        : launch ? "The saved adapter is no longer available. Choose Auto or another adapter."
+                        : "Choose which GPU this project should use on this computer.";
+                }
+                catch (Exception ex)
+                {
+                    status = ex.Message;
+                }
+
+                if (launch && report?.Adapters.Any(adapter => adapter.Selectable && adapter.Id == saved) == true)
+                {
+                    await _engineService.StartWithGpuAsync(_project.Fullpath, enginePath, saved);
+                    return;
+                }
+                if (_gpuPickerInteraction == null)
+                {
+                    throw new InvalidOperationException(status);
+                }
+                var choice = await _gpuPickerInteraction.Handle(new GpuPickerViewModel(report, saved, status, launch)).ToTask();
+                if (choice == null)
+                {
+                    return;
+                }
+                _project.PreferredGpuId = choice.Id;
+                try
+                {
+                    await _projectService.SaveAsync(_project);
+                }
+                catch
+                {
+                    _project.PreferredGpuId = saved;
+                    throw;
+                }
+                if (launch)
+                {
+                    await _engineService.StartWithGpuAsync(_project.Fullpath, enginePath, choice.Id);
                 }
             }
             catch (Exception ex)
             {
-                MessageBus.Current.SendMessage<(string, string)>((Message.ToastErrorAction, $"Failed to open project: {ex.Message}"));
+                MessageBus.Current.SendMessage<(string, string)>((Message.ToastErrorAction, launch ? $"Failed to open project: {ex.Message}" : $"Failed to set graphics adapter: {ex.Message}"));
+            }
+            finally
+            {
+                _isChoosingLaunchOptions = false;
             }
         }
 

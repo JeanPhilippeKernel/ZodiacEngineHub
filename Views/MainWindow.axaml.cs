@@ -24,6 +24,7 @@ namespace Panzerfaust.Views
                 action(ViewModel!.NewProjectDialog.RegisterHandler(DialogHandler));
                 action(ViewModel!.ConfirmOverwriteInteraction.RegisterHandler(ConfirmOverwriteHandler));
                 action(ViewModel!.EnginePickerInteraction.RegisterHandler(EnginePickerHandler));
+                action(ViewModel!.GpuPickerInteraction.RegisterHandler(GpuPickerHandler));
                 action(ViewModel!.ConfirmDeleteAssetInteraction.RegisterHandler(ConfirmDeleteAssetHandler));
                 action(ViewModel!.ConfirmUninstallEngineInteraction.RegisterHandler(ConfirmUninstallEngineHandler));
 
@@ -58,6 +59,12 @@ namespace Panzerfaust.Views
             var dialog = new EnginePickerDialog { DataContext = interactionContext.Input };
             var result = await ShowBlurred(() => dialog.ShowDialog<InstalledEngineViewModel?>(this));
             interactionContext.SetOutput(result);
+        }
+
+        private async Task GpuPickerHandler(IInteractionContext<GpuPickerViewModel, GpuChoice?> interactionContext)
+        {
+            var dialog = new GpuPickerDialog { DataContext = interactionContext.Input };
+            interactionContext.SetOutput(await ShowBlurred(() => dialog.ShowDialog<GpuChoice?>(this)));
         }
 
         private async Task ConfirmDeleteAssetHandler(IInteractionContext<string, bool> interactionContext)

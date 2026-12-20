@@ -8,6 +8,8 @@ namespace Panzerfaust.Service
     {
         Task StartAsync(string projectPath);
         Task StartAsync(string projectPath, string engineBinaryPath);
+        Task StartWithGpuAsync(string projectPath, string? engineBinaryPath, string? gpuId);
+        Task<GpuAdapterReport> ProbeGpusAsync(string? engineBinaryPath);
         IEnumerable<InstalledEngine> ScanInstalledEngines(string installLocation);
     }
 }
