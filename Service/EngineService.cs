@@ -15,7 +15,6 @@ namespace Panzerfaust.Service
         string _workingDirectory = string.Empty;
 
         const string _launcherCLIAppName = "Obelisk";
-        const string _configJsonFilename = "projectConfig.json";
         const string _projectFileCommandLineArgs = "--projectConfigFile";
         const string _launchEditorFlag = "--launchEditor";
         const string _launchEditorValue = "1";
@@ -68,7 +67,7 @@ namespace Panzerfaust.Service
 
         public async Task StartAsync(string projectPath, string engineBinaryPath)
         {
-            var configPath = Path.Combine(projectPath, _configJsonFilename);
+            var configPath = Path.Combine(projectPath, ProjectConfigJson.FileName);
             List<string> engineArgs = new() { _projectFileCommandLineArgs, configPath, _launchEditorFlag, _launchEditorValue };
 
             var workingDir = Path.GetDirectoryName(engineBinaryPath) ?? _workingDirectory;

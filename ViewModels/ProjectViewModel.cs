@@ -64,6 +64,28 @@ namespace Panzerfaust.ViewModels
             set => this.RaiseAndSetIfChanged(ref _pendingName, value);
         }
 
+        private bool? _luaGameplayEnabled;
+        public bool? LuaGameplayEnabled
+        {
+            get => _luaGameplayEnabled;
+            private set
+            {
+                this.RaiseAndSetIfChanged(ref _luaGameplayEnabled, value);
+                this.RaisePropertyChanged(nameof(LuaGameplayAction));
+            }
+        }
+
+        public string LuaGameplayAction => LuaGameplayEnabled == true ? "Disable Lua gameplay" : "Enable Lua gameplay";
+
+        private string _luaGameplayStatus = string.Empty;
+        public string LuaGameplayStatus
+        {
+            get => _luaGameplayStatus;
+            private set => this.RaiseAndSetIfChanged(ref _luaGameplayStatus, value);
+        }
+
+        private bool _isSavingLuaGameplay = false;
+
         public ReactiveCommand<Unit, Unit> OpenProjectCommand { get; }
         public ReactiveCommand<Unit, Unit> DeleteProjectCommand { get; }
         public ReactiveCommand<Unit, Unit> ShowInfoCommand { get; }
@@ -72,6 +94,7 @@ namespace Panzerfaust.ViewModels
         public ReactiveCommand<Unit, Unit> BeginRenameCommand { get; }
         public ReactiveCommand<Unit, Unit> ConfirmRenameCommand { get; }
         public ReactiveCommand<Unit, Unit> CancelRenameCommand { get; }
+        public ReactiveCommand<Unit, Unit> ToggleLuaGameplayCommand { get; }
 
         public ProjectViewModel(Project p, IProjectService projectService, IEngineService engineService,
             Interaction<string, bool>? deleteInteraction = null,
@@ -86,12 +109,14 @@ namespace Panzerfaust.ViewModels
             _installedEngines = installedEngines;
             _preferredEngineVersion = p.PreferredEngineVersion;
             _name = p.Name;
-            OpenProjectCommand = ReactiveCommand.CreateFromTask(OnOpenProjectCommand);
+            ToggleLuaGameplayCommand = ReactiveCommand.CreateFromTask(OnToggleLuaGameplay,
+                this.WhenAnyValue(x => x.LuaGameplayEnabled).Select(enabled => enabled.HasValue));
+            OpenProjectCommand = ReactiveCommand.CreateFromTask(OnOpenProjectCommand,
+                ToggleLuaGameplayCommand.IsExecuting.Select(saving => !saving));
             OpenProjectCommand.ThrownExceptions.Subscribe(ex =>
                 MessageBus.Current.SendMessage<(string, string)>((Message.ToastErrorAction, $"Failed to open project: {ex.Message}")));
             DeleteProjectCommand = ReactiveCommand.CreateFromTask(OnDeleteProjectCommand);
-            ShowInfoCommand = ReactiveCommand.Create(() =>
-                MessageBus.Current.SendMessage<(string, ProjectViewModel)>((Message.ShowInfoAction, this)));
+            ShowInfoCommand = ReactiveCommand.CreateFromTask(OnShowInfo);
             ClearPreferredEngineCommand = ReactiveCommand.CreateFromTask(OnClearPreferredEngine);
             OpenLocationCommand = ReactiveCommand.Create(OnOpenLocation);
             BeginRenameCommand = ReactiveCommand.Create(() => { PendingName = _name; IsRenaming = true; });
@@ -100,6 +125,53 @@ namespace Panzerfaust.ViewModels
             var canConfirm = this.WhenAnyValue(x => x.PendingName)
                 .Select(n => !string.IsNullOrWhiteSpace(n) && n != _name);
             ConfirmRenameCommand = ReactiveCommand.CreateFromTask(OnConfirmRename, canConfirm);
+        }
+
+        private async Task OnShowInfo()
+        {
+            MessageBus.Current.SendMessage<(string, ProjectViewModel)>((Message.ShowInfoAction, this));
+            if (_isSavingLuaGameplay)
+            {
+                return;
+            }
+
+            LuaGameplayEnabled = null;
+            LuaGameplayStatus = "Reading project configuration…";
+            try
+            {
+                var enabled = await _projectService.ReadLuaGameplayAsync(_project);
+                LuaGameplayEnabled = enabled;
+                LuaGameplayStatus = enabled ? "Enabled" : "Disabled";
+            }
+            catch (Exception ex)
+            {
+                LuaGameplayStatus = $"Could not read Lua gameplay setting: {ex.Message}";
+            }
+        }
+
+        private async Task OnToggleLuaGameplay()
+        {
+            if (LuaGameplayEnabled is not bool enabled || _isSavingLuaGameplay)
+            {
+                return;
+            }
+
+            _isSavingLuaGameplay = true;
+            LuaGameplayStatus = "Saving…";
+            try
+            {
+                await _projectService.SetLuaGameplayAsync(_project, !enabled);
+                LuaGameplayEnabled = !enabled;
+                LuaGameplayStatus = !enabled ? "Enabled" : "Disabled";
+            }
+            catch (Exception ex)
+            {
+                LuaGameplayStatus = $"Still {(enabled ? "enabled" : "disabled")}. Save failed: {ex.Message}";
+            }
+            finally
+            {
+                _isSavingLuaGameplay = false;
+            }
         }
 
         public void SetRemovalInteraction(Interaction<string, bool> interaction) => _deleteProjectInteraction = interaction;
