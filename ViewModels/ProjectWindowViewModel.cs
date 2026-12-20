@@ -14,12 +14,14 @@ namespace Panzerfaust.ViewModels
         private readonly IProjectService _projectService;
         private readonly IEngineService _engineService;
         private bool _isBusy = false;
+        private bool _enableLuaGameplay = false;
         private string?  _projectName = string.Empty;
         private string? _projectLocation;
         private string? _progressReportText = string.Empty;
         private string _progressReportTextColor = "White";
 
         public bool IsBusy { get => _isBusy; set => this.RaiseAndSetIfChanged(ref _isBusy, value); }
+        public bool EnableLuaGameplay { get => _enableLuaGameplay; set => this.RaiseAndSetIfChanged(ref _enableLuaGameplay, value); }
         public string? ProjectName
         { 
             get => _projectName;
@@ -85,6 +87,7 @@ namespace Panzerfaust.ViewModels
         private async Task<(bool, ProjectViewModel?, string?)> ConfigureAsync()
         {
             string fullpath = Path.Combine(ProjectLocation!, ProjectName!);
+            bool enableLuaGameplay = EnableLuaGameplay;
 
             bool directoryExist = await _storageService.IsDirectoryExists(fullpath);
             if (directoryExist)
@@ -102,11 +105,12 @@ namespace Panzerfaust.ViewModels
             // Creating projectConfig.json...
             Models.ProjectConfigJson content = new()
             {
-                ProjectName = ProjectName!
+                ProjectName = ProjectName!,
+                EnableLuaGameplay = enableLuaGameplay
             };
 
             ProgressReportText = "Creating config json file...";
-            var (fileCreated, fileStream) = await _storageService.CreateFileAsync(Path.Combine(rootDirectory.FullName, "projectConfig.json"));
+            var (fileCreated, fileStream) = await _storageService.CreateFileAsync(Path.Combine(rootDirectory.FullName, Models.ProjectConfigJson.FileName));
             if (!fileCreated)
             {
                 return (false, null, "Failed to create projectConfig.json");

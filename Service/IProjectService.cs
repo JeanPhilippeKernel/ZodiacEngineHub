@@ -12,6 +12,8 @@ namespace Panzerfaust.Service
         Task<IEnumerable<Project>> LoadProjectsAsync();
         Task SaveAsync(Project p);
         Task RenameAsync(Project p, string newName);
+        Task<bool> ReadLuaGameplayAsync(Project p);
+        Task SetLuaGameplayAsync(Project p, bool enabled);
         Task<Project?> CreateAsync(string name, string path, DateTime creationTime, DateTime updateTime);
         Task<(bool, ErrorMessage?)> DeleteAsync(Project p);
     }

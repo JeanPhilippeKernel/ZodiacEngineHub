@@ -1332,6 +1332,18 @@ mc:Ignorable="d" d:DesignWidth="1500" d:DesignHeight="800"
               </StackPanel>
             </Border>
 
+            <Border Background="{DynamicResource SettingsGroupBackground}" CornerRadius="8" Padding="14,12">
+              <StackPanel Spacing="8">
+                <TextBlock Text="Gameplay" FontWeight="SemiBold"/>
+                <TextBlock Text="{Binding SelectedProject.LuaGameplayStatus, FallbackValue=''}"
+                           FontSize="12" TextWrapping="Wrap"/>
+                <TextBlock Text="Applies next time you open the project. Requires a Lua-capable editor."
+                           FontSize="12" TextWrapping="Wrap" Opacity="0.7"/>
+                <Button Content="{Binding SelectedProject.LuaGameplayAction, FallbackValue='Enable Lua gameplay'}"
+                        Command="{Binding SelectedProject.ToggleLuaGameplayCommand, FallbackValue={x:Null}}"/>
+              </StackPanel>
+            </Border>
+
             <StackPanel Spacing="8">
               <Button Content="Open" HorizontalAlignment="Stretch"
                       HorizontalContentAlignment="Center" CornerRadius="6"

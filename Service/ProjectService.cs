@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 
 namespace Panzerfaust.Service
@@ -12,6 +13,7 @@ namespace Panzerfaust.Service
     {
         private readonly string _cachePath = Models.AppPaths.Projects;
         private readonly string _fileExtension = ".pzf";
+        private readonly SemaphoreSlim _configWriteLock = new(1, 1);
 
         private void EnsureCacheDirectoryIsPresent()
         {
@@ -69,14 +71,10 @@ namespace Panzerfaust.Service
         {
             EnsureCacheDirectoryIsPresent();
 
-            // Update projectConfig.json inside the project folder
-            var projectConfigPath = Path.Combine(p.Fullpath, "projectConfig.json");
+            var projectConfigPath = Path.Combine(p.Fullpath, ProjectConfigJson.FileName);
             if (File.Exists(projectConfigPath))
             {
-                var raw = await File.ReadAllTextAsync(projectConfigPath).ConfigureAwait(false);
-                using var doc = JsonDocument.Parse(raw);
-                var updated = UpdateProjectConfigName(doc, newName);
-                await File.WriteAllTextAsync(projectConfigPath, updated).ConfigureAwait(false);
+                await UpdateProjectConfigAsync(projectConfigPath, "projectName", newName).ConfigureAwait(false);
             }
 
             // Update the .pzf cache file (hash changes with name, so delete old)
@@ -91,21 +89,65 @@ namespace Panzerfaust.Service
                 File.Delete(oldFile);
         }
 
-        private static string UpdateProjectConfigName(JsonDocument doc, string newName)
+        public async Task<bool> ReadLuaGameplayAsync(Project p)
         {
-            using var stream = new MemoryStream();
-            using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
-            writer.WriteStartObject();
-            foreach (var prop in doc.RootElement.EnumerateObject())
+            var path = Path.Combine(p.Fullpath, ProjectConfigJson.FileName);
+            var raw = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(raw);
+            return doc.RootElement.TryGetProperty(ProjectConfigJson.LuaGameplayKey, out var value)
+                && value.ValueKind == JsonValueKind.True;
+        }
+
+        public Task SetLuaGameplayAsync(Project p, bool enabled) =>
+            UpdateProjectConfigAsync(Path.Combine(p.Fullpath, ProjectConfigJson.FileName), ProjectConfigJson.LuaGameplayKey, enabled);
+
+        private async Task UpdateProjectConfigAsync<T>(string path, string key, T value)
+        {
+            await _configWriteLock.WaitAsync().ConfigureAwait(false);
+            try
             {
-                if (prop.Name == "projectName")
-                    writer.WriteString("projectName", newName);
-                else
-                    prop.WriteTo(writer);
+                var raw = await File.ReadAllTextAsync(path).ConfigureAwait(false);
+                using var doc = JsonDocument.Parse(raw);
+                using var stream = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+                {
+                    writer.WriteStartObject();
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if (!prop.NameEquals(key))
+                        {
+                            prop.WriteTo(writer);
+                        }
+                    }
+                    writer.WritePropertyName(key);
+                    JsonSerializer.Serialize(writer, value);
+                    writer.WriteEndObject();
+                }
+
+                // Publish the complete config at once so Obelisk cannot read a partial write.
+                var temporaryPath = $"{path}.{Guid.NewGuid():N}.tmp";
+                try
+                {
+                    using (var file = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, useAsync: true))
+                    {
+                        if (!OperatingSystem.IsWindows())
+                        {
+                            File.SetUnixFileMode(temporaryPath, File.GetUnixFileMode(path));
+                        }
+                        stream.Position = 0;
+                        await stream.CopyToAsync(file).ConfigureAwait(false);
+                    }
+                    File.Move(temporaryPath, path, overwrite: true);
+                }
+                finally
+                {
+                    File.Delete(temporaryPath);
+                }
             }
-            writer.WriteEndObject();
-            writer.Flush();
-            return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+            finally
+            {
+                _configWriteLock.Release();
+            }
         }
 
         public Task<(bool, ErrorMessage?)> DeleteAsync(Project p)

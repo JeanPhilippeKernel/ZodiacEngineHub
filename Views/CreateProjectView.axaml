@@ -25,6 +25,12 @@
         <TextBox Watermark="" CornerRadius="5" HorizontalAlignment="Stretch" Text="{Binding ProjectLocation, Mode=TwoWay}"/>
         <Button Content="..." FontWeight="Heavy" ZIndex="5" HorizontalAlignment="Right" Command="{Binding DirectoryDialogCommand}"/>
       </Grid>
+      <StackPanel Spacing="4">
+        <CheckBox Content="Enable Lua gameplay" IsChecked="{Binding EnableLuaGameplay, Mode=TwoWay}"
+                  IsEnabled="{Binding !IsBusy}"/>
+        <TextBlock Text="Requires a Lua-capable editor. Add your first script component in the editor to get started."
+                   TextWrapping="Wrap" FontSize="12" Opacity="0.7"/>
+      </StackPanel>
     </StackPanel>
   </DockPanel>
 </UserControl>

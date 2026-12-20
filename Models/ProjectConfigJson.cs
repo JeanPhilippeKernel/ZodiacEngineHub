@@ -73,8 +73,14 @@ namespace Panzerfaust.Models
 
     internal class ProjectConfigJson
     {
+        public const string FileName = "projectConfig.json";
+        public const string LuaGameplayKey = "enableLuaGameplay";
+
         [JsonPropertyName("projectName")]
         public string ProjectName { get; set; } = string.Empty;
+
+        [JsonPropertyName(LuaGameplayKey)]
+        public bool EnableLuaGameplay { get; set; } = false;
 
         [JsonPropertyName("version")]
         public string Version { get; set; } = "1.0.0";
