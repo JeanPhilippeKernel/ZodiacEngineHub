@@ -153,8 +153,7 @@ namespace Panzerfaust.Service
                     .Where(f =>
                     {
                         var ext = System.IO.Path.GetExtension(f).ToLowerInvariant();
-                        return ext is ".dylib" or ".so" or ""
-                            || (ext == string.Empty && File.GetUnixFileMode(f).HasFlag(UnixFileMode.UserExecute));
+                        return ext is ".dylib" or ".so" or "";
                     });
 
                 foreach (var target in signable)
